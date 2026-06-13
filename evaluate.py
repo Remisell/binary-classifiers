@@ -9,7 +9,7 @@ from sklearn.metrics import classification_report, confusion_matrix, roc_curve, 
 import seaborn as sns
 
 class BinaryClassifierTester:
-    def __init__(self, dataset_path='dataset/train', img_size=(512, 512)):
+    def __init__(self, dataset_path='dataset/train', img_size=(380, 380)):
         self.dataset_path = dataset_path
         self.img_size = img_size
         self.models = []
@@ -214,7 +214,7 @@ class BinaryClassifierTester:
         ax.set_xticks(x + width * 1.5)
         ax.set_xticklabels(metrics.keys(), rotation=45, ha='right')
         ax.legend(loc='lower right')
-        ax.set_ylim([0, 1.05])
+        ax.set_ylim(0, 1.05)
         ax.grid(True, alpha=0.3, axis='y')
 
         plt.tight_layout()
@@ -261,7 +261,7 @@ class BinaryClassifierTester:
         print("Тестирование завершено")
 
 def main():
-    tester = BinaryClassifierTester(dataset_path='dataset/train', img_size=(512, 512))
+    tester = BinaryClassifierTester(dataset_path='dataset/train', img_size=(380, 380))
 
     # Запускаем полное тестирование
     # max_images_per_class - сколько изображений из каждого класса использовать для тестирования

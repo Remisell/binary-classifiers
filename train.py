@@ -8,8 +8,8 @@ from tensorflow.keras.applications.efficientnet import preprocess_input
 import numpy as np
 import pickle
 
-IMG_SIZE = (512, 512)
-BATCH_SIZE = 16
+IMG_SIZE = (380, 380)
+BATCH_SIZE = 24
 EPOCHS_STAGE1 = 15
 EPOCHS_STAGE2 = 20
 TRAIN_DIR = 'dataset/train'
@@ -18,7 +18,6 @@ VAL_DIR = 'dataset/val'
 
 class BinaryImageDataGenerator(tf.keras.utils.Sequence):
     def __init__(self, generator, target_class_idx, batch_size, preprocessing_function=None, balance_ratio=0.5):
-        # balance_ratio = 0.5 – значит 50/50 позитивных и негативных примеров
         self.generator = generator
         self.target_class_idx = target_class_idx
         self.batch_size = batch_size
@@ -134,14 +133,17 @@ def create_binary_generators(class_idx, train_dir, val_dir, img_size, batch_size
     # Аугментация данных для обучения
     train_datagen = ImageDataGenerator(
         preprocessing_function=preprocess_input,
-        rotation_range=30,
-        width_shift_range=0.15,
-        height_shift_range=0.15,
-        zoom_range=0.15,
+        rotation_range=90,
+        width_shift_range=0.3,
+        height_shift_range=0.3,
+        zoom_range=[0.7, 1.3],
+        shear_range=20,
         horizontal_flip=True,
-        vertical_flip=False,
-        brightness_range=[0.8, 1.2],
-        fill_mode='reflect'
+        vertical_flip=True,
+        brightness_range=[0.5, 1.5],
+        channel_shift_range=30.0,
+        fill_mode='constant',
+        cval=0
     )
 
     # Без аугментации для валидации
@@ -179,22 +181,28 @@ def create_binary_generators(class_idx, train_dir, val_dir, img_size, batch_size
         class_idx,
         batch_size,
         preprocessing_function=preprocess_input,
-        balance_ratio=0.5  # Балансируем и валидацию для честной оценки
+        balance_ratio=0.5
     )
 
     return train_binary_gen, val_binary_gen, original_train_gen.class_indices
 
 # Создание модели бинарной классификации
-def create_binary_model(input_shape=(512, 512, 3)):
-    base_model = EfficientNetB0(weights='imagenet', include_top=False, input_shape=input_shape)
+def create_binary_model(input_shape=(380, 380, 3)):
+    base_model = EfficientNetB0(
+        weights='imagenet',
+        include_top=False,
+        input_shape=input_shape
+    )
     base_model.trainable = False
 
     x = GlobalAveragePooling2D()(base_model.output)
-    x = Dense(256, activation='relu')(x)
+    x = Dense(256, activation='relu',
+              kernel_regularizer=tf.keras.regularizers.l2(0.001))(x)
     x = BatchNormalization()(x)
+    x = Dropout(0.4)(x)
+    x = Dense(128, activation='relu',
+              kernel_regularizer=tf.keras.regularizers.l2(0.001))(x)
     x = Dropout(0.3)(x)
-    x = Dense(128, activation='relu')(x)
-    x = Dropout(0.2)(x)
     output = Dense(2, activation='softmax')(x)
 
     model = Model(inputs=base_model.input, outputs=output)
@@ -213,7 +221,7 @@ def train_binary_classifier(class_idx, class_name, train_dir, val_dir):
     # Создание модели
     model, base_model = create_binary_model()
 
-    callbacks = [
+    callbacks_stage1 = [
         tf.keras.callbacks.EarlyStopping(
             monitor='val_loss',
             patience=8,
@@ -235,10 +243,28 @@ def train_binary_classifier(class_idx, class_name, train_dir, val_dir):
         )
     ]
 
+    callbacks_stage2 = [
+        tf.keras.callbacks.EarlyStopping(
+            monitor='val_loss',
+            patience=8,
+            restore_best_weights=True,
+            verbose=1
+        ),
+        tf.keras.callbacks.ModelCheckpoint(
+            f'binary_model_{class_name}.keras',
+            monitor='val_accuracy',
+            save_best_only=True,
+            verbose=1
+        )
+    ]
+
     # Этап 1: Тренируем только добавленные слои классификатора
     model.compile(
-        optimizer='adam',
-        loss='categorical_crossentropy',
+        optimizer=tf.keras.optimizers.AdamW(
+            learning_rate=0.001,
+            weight_decay=0.01
+        ),
+        loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.1),
         metrics=['accuracy']
     )
 
@@ -247,19 +273,28 @@ def train_binary_classifier(class_idx, class_name, train_dir, val_dir):
         train_gen,
         validation_data=val_gen,
         epochs=EPOCHS_STAGE1,
-        callbacks=callbacks,
+        callbacks=callbacks_stage1,
         verbose=1
     )
 
     # Этап 2: Размораживаем часть EfficientNet для тонкой настройки
     base_model.trainable = True
-    # Замораживаем первые 100 слоев
-    for layer in base_model.layers[:100]:
+    total_layers = len(base_model.layers)
+    freeze_until = int(total_layers * 0.3)  # Замораживаем только 30% нижних слоёв
+
+    for layer in base_model.layers[:freeze_until]:
         layer.trainable = False
 
+    lr_schedule = tf.keras.optimizers.schedules.CosineDecay(
+        initial_learning_rate=0.0001,
+        decay_steps=EPOCHS_STAGE2 * len(train_gen)
+    )
+
     model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=0.0001),
-        loss='categorical_crossentropy',
+        optimizer=tf.keras.optimizers.AdamW(
+            learning_rate=lr_schedule,
+            weight_decay=0.01,),
+        loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.1),
         metrics=['accuracy']
     )
 
@@ -268,7 +303,7 @@ def train_binary_classifier(class_idx, class_name, train_dir, val_dir):
         train_gen,
         validation_data=val_gen,
         epochs=EPOCHS_STAGE2,
-        callbacks=callbacks,
+        callbacks=callbacks_stage2,
         verbose=1
     )
 

@@ -39,7 +39,7 @@ class BinaryClassifierManager:
         print(f"Загружено моделей: {len(self.models)}")
         return self.models
 
-    def predict_image_all_models(self, image_path, img_size=(512, 512)):
+    def predict_image_all_models(self, image_path, img_size=(380, 380)):
         img = image.load_img(image_path, target_size=img_size)
         img_array = image.img_to_array(img)
         img_array = preprocess_input(img_array)
@@ -76,7 +76,7 @@ class BinaryClassifierManager:
 
 
 class BinaryClassifierEvaluator:
-    def __init__(self, dataset_path='dataset/train', img_size=(512, 512)):
+    def __init__(self, dataset_path='dataset/train', img_size=(380, 380)):
         self.dataset_path = dataset_path
         self.img_size = img_size
         self.models = []
