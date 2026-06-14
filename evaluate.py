@@ -148,15 +148,38 @@ class BinaryClassifierTester:
         pos_scores = result['y_scores'][result['y_true'] == 1]
         neg_scores = result['y_scores'][result['y_true'] == 0]
 
-        plt.figure(figsize=(10, 6))
-        plt.hist(pos_scores, bins=20, alpha=0.7, label=f'{target_class}', color='green', density=True)
-        plt.hist(neg_scores, bins=20, alpha=0.7, label=f'Другие классы', color='red', density=True)
-        plt.axvline(x=0.5, color='blue', linestyle='--', label='Порог (0.5)')
-        plt.xlabel('Вероятность принадлежности к целевому классу')
-        plt.ylabel('Плотность')
-        plt.title(f'Распределение предсказаний - {target_class}')
-        plt.legend()
-        plt.grid(True, alpha=0.3)
+        # Динамический расчет количества бинов
+        n_bins = min(50, int(len(pos_scores) / 10) + 5)
+
+        fig = plt.figure(figsize=(14, 8), dpi=100)
+        ax = fig.add_subplot(111)
+
+        if len(pos_scores) > 0:
+            ax.hist(pos_scores, bins=n_bins, alpha=0.7, label=f'{target_class}',
+                    color='green', density=True, edgecolor='darkgreen', linewidth=0.5)
+        if len(neg_scores) > 0:
+            ax.hist(neg_scores, bins=n_bins, alpha=0.7, label=f'Другие классы',
+                    color='red', density=True, edgecolor='darkred', linewidth=0.5)
+
+        ax.axvline(x=0.5, color='blue', linestyle='--', linewidth=2, label='Порог (0.5)')
+        ax.set_xlabel('Вероятность принадлежности к целевому классу', fontsize=14)
+        ax.set_ylabel('Плотность распределения', fontsize=14)
+        ax.set_title(f'Распределение предсказаний - {target_class}', fontsize=16, fontweight='bold')
+        ax.legend(fontsize=12, loc='upper right')
+        ax.grid(True, alpha=0.3, linestyle='--')
+
+        ax.set_xlim(-0.05, 1.05)
+
+        # Автоматическая подстройка верхней границы по Y
+        all_values = list(pos_scores) + list(neg_scores)
+        if all_values:
+            ax.set_ylim(0, ax.get_ylim()[1] * 1.15)
+
+        ax.tick_params(axis='both', which='major', labelsize=12)
+
+        plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
+
+        fig.subplots_adjust()
 
         if save:
             plt.savefig(f'distribution_{target_class}.png', dpi=150, bbox_inches='tight')

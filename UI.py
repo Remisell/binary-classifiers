@@ -10,6 +10,7 @@ from PIL import Image, ImageTk
 import glob
 from sklearn.metrics import confusion_matrix, roc_curve, auc
 import seaborn as sns
+import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
@@ -632,7 +633,7 @@ class BinaryClassifierApp:
         for class_name in self.evaluator.results.keys():
             metrics = self.evaluator.get_metrics(class_name)
             if metrics:
-                self.results_tree.insert("", tk.END, values=(
+                self.results_tree.insert("", "end", values=(
                     class_name,
                     f"{metrics['accuracy']:.4f}",
                     f"{metrics['precision']:.4f}",
@@ -720,26 +721,40 @@ class BinaryClassifierApp:
             messagebox.showerror("Ошибка", f"Нет данных для модели {class_name}")
             return
 
-        fig = Figure(figsize=(10, 6))
+        fig = Figure(figsize=(14, 8), dpi=100)
         ax = fig.add_subplot(111)
 
         result = self.evaluator.results[class_name]
         pos_scores = result['y_scores'][result['y_true'] == 1]
         neg_scores = result['y_scores'][result['y_true'] == 0]
 
-        if len(pos_scores) > 0:
-            ax.hist(pos_scores, bins=20, alpha=0.7, label=f'{class_name}',
-                    color='green', density=True)
-        if len(neg_scores) > 0:
-            ax.hist(neg_scores, bins=20, alpha=0.7, label=f'Другие классы',
-                    color='red', density=True)
+        n_bins = min(50, int(len(pos_scores) / 10) + 5)
 
-        ax.axvline(x=0.5, color='blue', linestyle='--', label='Порог (0.5)')
-        ax.set_xlabel('Вероятность принадлежности к целевому классу')
-        ax.set_ylabel('Плотность')
-        ax.set_title(f'Распределение предсказаний - {class_name}')
-        ax.legend()
-        ax.grid(True, alpha=0.3)
+        if len(pos_scores) > 0:
+            ax.hist(pos_scores, bins=n_bins, alpha=0.7, label=f'{class_name}',
+                    color='green', density=True, edgecolor='darkgreen', linewidth=0.5)
+        if len(neg_scores) > 0:
+            ax.hist(neg_scores, bins=n_bins, alpha=0.7, label=f'Другие классы',
+                    color='red', density=True, edgecolor='darkred', linewidth=0.5)
+
+        ax.axvline(x=0.5, color='blue', linestyle='--', linewidth=2, label='Порог (0.5)')
+        ax.set_xlabel('Вероятность принадлежности к целевому классу', fontsize=14)
+        ax.set_ylabel('Плотность распределения', fontsize=14)
+        ax.set_title(f'Распределение предсказаний - {class_name}', fontsize=16, fontweight='bold')
+        ax.legend(fontsize=12, loc='upper right')
+        ax.grid(True, alpha=0.3, linestyle='--')
+
+        ax.set_xlim(-0.05, 1.05)
+
+        all_values = list(pos_scores) + list(neg_scores)
+        if all_values:
+            ax.set_ylim(0, ax.get_ylim()[1] * 1.15)
+
+        ax.tick_params(axis='both', which='major', labelsize=12)
+
+        plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
+
+        fig.subplots_adjust()
 
         self.show_matplotlib_window(fig, f"Распределение предсказаний - {class_name}")
 
